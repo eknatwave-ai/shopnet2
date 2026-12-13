@@ -1,0 +1,1925 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Shopnet · Cart & Chats</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root {
+  --nav-height: 64px;
+  --nav-bottom: 15px;
+  --nav-gap: 3px;
+  --nav-radius: 40px;
+  --panel-radius: 33px;
+  --panel-offset: -35px;
+
+  --panel-side: 10px;
+  --panel-pad: 4px;
+  --side-inset: calc(var(--panel-side) + var(--panel-pad));
+  --capsule-top: 50px;
+  --capsule-height: 88px;
+  --panel-pad-x: 8px;
+  --delete-width: 118px;
+  --capsule-gap: 4px;
+  --width-anim: 0.3s;
+  --width-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --card-bg: #2C2C2E;
+  --active-bg: #464648;
+  --bg-element: #3A3A3C;
+  --text-primary: #ffffff;
+  --text-secondary: #8e8e93;
+  --text-muted: #a0a0a2;
+  --border-soft: rgba(255, 255, 255, 0.15);
+  --divider: rgba(255, 255, 255, 0.08);
+  --accent-blue: #0a84ff;
+  --accent-red: #ff453a;
+  --tg-blue: #3390ec;
+
+  --profile-bg: rgba(44, 44, 46, 0.85);
+  --profile-border: 1px solid var(--border-soft);
+  --profile-active-bg: #2f80ed;
+  --profile-active-border: #2f80ed;
+
+  --search-top: 50px;
+  --chats-capsule-top: 96px;
+  --rise-distance: 46px;
+
+  /* Длительность переключения экранов (в 4 раза быстрее: 0.25s -> 0.0625s) */
+  --screen-dur: 0.08s;
+  --screen-ease: linear;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  width: 100vw;
+  height: 100vh;
+  background-color: #0c0d12;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  user-select: none;
+  overflow: hidden;
+}
+
+.svg-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.chat-container {
+  position: relative;
+  width: 100%;
+  max-width: 401px;
+  height: 100%;
+  max-height: 751px;
+  background-color: #1C1C1E;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ============================================================
+   ПЕРЕКЛЮЧЕНИЕ ЭКРАНОВ (в 4 раза быстрее)
+   ============================================================ */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--screen-dur) var(--screen-ease),
+              visibility var(--screen-dur) var(--screen-ease);
+  z-index: 1;
+  min-height: 0;
+}
+.screen.active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  z-index: 2;
+}
+
+/* ============================================================
+   СЛОЙ ЗАТЕМНЕНИЯ СВЕРХУ
+   ============================================================ */
+.top-fade-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--capsule-top) + var(--capsule-height) + 40px);
+  background: linear-gradient(
+    to bottom,
+    #1C1C1E 0%,
+    rgba(28, 28, 30, 0.475) 40%,
+    rgba(28, 28, 30, 0) 100%
+  );
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 100%);
+  pointer-events: none;
+  z-index: 15;
+}
+
+/* ============================================================
+   CART SCREEN
+   ============================================================ */
+.cart-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  height: 100%;
+  padding-bottom: 0;
+}
+
+.capsule-wrapper {
+  position: absolute;
+  top: var(--capsule-top);
+  left: var(--panel-side);
+  right: var(--panel-side);
+  width: calc(100% - (var(--panel-side) * 2));
+  padding: var(--panel-pad);
+  z-index: 24;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.stack-capsule {
+  width: 100%;
+  background-color: #2C2C2E;
+  border: 1px solid var(--border-soft);
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 20;
+  overflow: visible;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.stack-capsule-inner {
+  width: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background-color: #2C2C2E;
+}
+
+.tabs-row {
+  flex: 0 0 36px;
+  height: 36px;
+  padding: 4px 4px;
+  display: flex;
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: auto;
+}
+
+.tabs-row::-webkit-scrollbar { display: none; }
+
+.active-bg {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 0;
+  background-color: var(--active-bg);
+  border-radius: 16px;
+  z-index: 1;
+  pointer-events: none;
+  transition: left 0.35s cubic-bezier(0.25, 1, 0.5, 1), width 0.35s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.tab-item {
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 6px 16px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  position: relative;
+  z-index: 2;
+  cursor: pointer;
+  transition: color 0.25s ease, transform 0.15s ease;
+  flex-shrink: 0;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.tab-item:not(.active) { color: var(--text-muted); }
+.tab-item.pressing { transform: scale(0.96); }
+
+.player-panel {
+  flex: 0 0 auto;
+  padding: 4px var(--panel-pad-x);
+  border-top: 1px solid var(--divider);
+  background-color: #2C2C2E;
+  height: 44px;
+}
+
+.player-panel.flex-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.action-capsule {
+  height: 36px;
+  background-color: #2C2C2E;
+  border: 1px solid var(--border-soft);
+  border-radius: 20px;
+  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+  min-width: max-content;
+  transition: background-color 0.2s ease, width var(--width-anim) var(--width-ease);
+  will-change: width;
+}
+
+.action-capsule:active { background-color: var(--active-bg); }
+
+.action-left {
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.action-right {
+  color: var(--accent-red);
+  font-size: 15px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.count-badge {
+  color: var(--text-secondary);
+  font-weight: 400;
+  flex-shrink: 0;
+}
+
+.action-right .count-badge { color: rgba(255, 69, 58, 0.6); }
+
+.check-circle {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-shrink: 0;
+  border: 2px solid var(--text-secondary);
+  background-color: transparent;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.1s ease;
+  cursor: pointer;
+}
+
+.check-circle.pressed { transform: scale(0.85); }
+
+.check-circle svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.item-card.selected .check-circle,
+.check-circle.selected {
+  background-color: var(--accent-blue);
+  border-color: var(--accent-blue);
+}
+
+.item-card.selected .check-circle svg,
+.check-circle.selected svg {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.items-list {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  padding-top: calc(var(--capsule-top) + var(--capsule-height) + 8px);
+  padding-bottom: 120px;
+  position: relative;
+  z-index: 5;
+}
+
+.items-list::-webkit-scrollbar { display: none; }
+
+.item-card {
+  display: flex;
+  align-items: stretch;
+  background-color: #2C2C2E;
+  border-radius: 20px;
+  padding: 4px;
+  gap: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.15s ease;
+  flex-shrink: 0;
+}
+
+.item-card.pressed {
+  background-color: #343436;
+  transform: scale(0.98);
+}
+
+.item-image {
+  width: 100px;
+  min-height: 100px;
+  align-self: stretch;
+  border-radius: 16px;
+  background-color: #464648;
+  background-size: cover;
+  background-position: center;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 48px;
+}
+
+.item-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 9px 9px 0;
+  justify-content: center;
+  min-width: 0;
+}
+
+.item-title {
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+.item-id {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.price-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.item-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: var(--bg-element);
+  padding: 6px 12px;
+  border-radius: 15px;
+  flex-shrink: 0;
+}
+
+.item-price .price-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.price-value {
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.quantity-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: var(--bg-element);
+  border: 1px solid var(--border-soft);
+  border-radius: 15px;
+  width: 96px;
+  height: 30px;
+  padding: 0 2px;
+  flex-shrink: 0;
+}
+
+.qty-btn {
+  background: none;
+  border: none;
+  color: #ffffff;
+  font-size: 16px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+}
+
+.qty-value {
+  position: relative;
+  width: 32px;
+  height: 20px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qty-digit {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+  will-change: transform, opacity;
+}
+
+.item-checkbox {
+  align-self: flex-start;
+  margin-top: 8px;
+  margin-right: 8px;
+}
+
+.pay-button {
+  width: 100%;
+  height: 56px;
+  background-color: var(--accent-blue);
+  border: none;
+  border-radius: 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: opacity 0.2s ease, background-color 0.2s ease;
+}
+
+.pay-button:active { opacity: 0.8; }
+
+.pay-button.disabled {
+  background-color: #2C2C2E;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.pay-button-title {
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.pay-button-subtitle {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* ============================================================
+   NAV BAR
+   ============================================================ */
+.nav-bar {
+  position: absolute;
+  bottom: var(--nav-bottom);
+  left: var(--side-inset);
+  right: calc(var(--side-inset) + var(--nav-height) + var(--nav-gap));
+  display: flex;
+  align-items: center;
+  background-color: rgba(44, 44, 46, 0.85);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-radius: var(--nav-radius);
+  padding: 3px;
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--border-soft);
+  z-index: 30;
+  height: var(--nav-height);
+  overflow: hidden;
+}
+
+.nav-highlight {
+  position: absolute;
+  background-color: rgba(70, 70, 72, 0.9);
+  border-radius: calc(var(--nav-radius) - 4px);
+  z-index: 1;
+  pointer-events: none;
+  will-change: left, top, width, height, opacity;
+  opacity: 1;
+  transition:
+    left 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    top 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+}
+
+.nav-item-new {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  color: var(--text-secondary);
+  padding: 0;
+  cursor: pointer;
+  z-index: 2;
+  transition: color 0.3s ease, transform 0.2s ease;
+  gap: 1px;
+  height: 100%;
+  border-radius: calc(var(--nav-radius) - 4px);
+  position: relative;
+}
+
+.nav-item-new span {
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: -0.2px;
+  transition: color 0.35s cubic-bezier(0.16, 1, 0.3, 1), font-weight 0.3s ease;
+}
+
+.avatar-container {
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+
+.avatar-icon {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center;
+  position: relative;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.avatar-icon::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  transition: background-color 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.black-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 5px;
+  height: 5px;
+  background-color: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
+  z-index: 3;
+  pointer-events: none;
+  transition:
+    background-color 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nav-item-new.active { color: #2f80ed; }
+
+.nav-item-new.active span {
+  color: #2f80ed;
+  font-weight: 600;
+}
+
+.nav-item-new.active .avatar-icon::after { background: rgba(47, 128, 237, 0.15); }
+
+.nav-item-new.active .black-dot {
+  background-color: #2f80ed;
+  box-shadow: 0 0 6px rgba(47, 128, 237, 0.8);
+}
+
+.nav-item-new:hover .avatar-icon { transform: scale(1.05); }
+.nav-item-new:active { transform: scale(0.95); }
+
+.profile-button {
+  position: absolute;
+  bottom: var(--nav-bottom);
+  right: var(--side-inset);
+  width: var(--nav-height);
+  height: var(--nav-height);
+  border-radius: 50%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  z-index: 30;
+  user-select: none;
+  padding: 3px;
+  background-color: var(--profile-bg);
+  border: var(--profile-border);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+  box-sizing: border-box;
+  overflow: hidden;
+  transition:
+    background-color 0.28s cubic-bezier(0.25, 1, 0.5, 1),
+    border-color 0.28s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.profile-button.active {
+  background-color: var(--profile-active-bg);
+  border-color: var(--profile-active-border);
+}
+
+.major-coin-button {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: linear-gradient(to bottom, #ffd175 0%, #ff9743 100%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+  transition: box-shadow 0.28s cubic-bezier(0.25, 1, 0.5, 1);
+  box-shadow:
+    0 0 0 0 rgba(44, 44, 46, 0),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.2);
+  box-sizing: border-box;
+}
+
+.profile-button.active .major-coin-button {
+  box-shadow:
+    0 0 0 2px rgba(44, 44, 46, 1),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.2);
+}
+
+.major-coin-symbol {
+  color: #ffffff;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+.nav-command-clipper {
+  position: absolute;
+  bottom: calc(var(--nav-bottom) + var(--nav-height) + var(--panel-offset));
+  left: var(--side-inset);
+  right: calc(var(--side-inset) + var(--nav-height) + var(--nav-gap));
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 29;
+  border-top-left-radius: var(--panel-radius);
+  border-top-right-radius: var(--panel-radius);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.nav-command-clipper.visible {
+  pointer-events: auto;
+}
+
+.nav-command-panel {
+  position: relative;
+  width: 100%;
+  background: rgba(44, 44, 46, 0.85);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-soft);
+  border-bottom: none;
+  border-top-left-radius: var(--panel-radius);
+  border-top-right-radius: var(--panel-radius);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  transform: translateY(100%);
+  transform-origin: bottom center;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+  backface-visibility: hidden;
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+}
+
+.nav-command-clipper.visible .nav-command-panel {
+  transform: translateY(0);
+}
+
+.nav-command-list {
+  position: relative;
+  padding: 4px 4px calc(4px - var(--panel-offset)) 4px;
+  overflow-y: auto;
+  max-height: 420px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.nav-command-list::-webkit-scrollbar { display: none; }
+
+.nav-command-item {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  margin: 0;
+  border-radius: 18px;
+  background: transparent;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+/* ============================================================
+   CHATS SCREEN
+   ============================================================ */
+.chats-screen {
+  background-color: #1C1C1E;
+  overflow: hidden;
+}
+
+/* Фон Chats тоже переключается в 4 раза быстрее (без задержки) */
+.chats-screen .top-fade-overlay {
+  height: calc(var(--search-top) + 55px + 25px);
+  opacity: 0;
+  transition: opacity var(--screen-dur) var(--screen-ease);
+  will-change: opacity;
+}
+.chats-screen.active .top-fade-overlay {
+  opacity: 1;
+}
+
+.floating-panel {
+  background-color: transparent;
+  border-radius: 0;
+  padding: var(--panel-pad);
+  user-select: none;
+  z-index: 25;
+  display: none;
+  height: 44px;
+  align-items: center;
+  position: absolute;
+  isolation: isolate;
+  border: none;
+  outline: none;
+  width: calc(100% - (var(--panel-side) * 2));
+  left: var(--panel-side);
+}
+
+.floating-panel.visible {
+  display: flex;
+}
+
+.chats-screen .search-panel {
+  top: var(--search-top);
+  z-index: 26;
+  transform-origin: top center;
+  will-change: transform, opacity;
+}
+
+.search-wrapper {
+  width: 100%;
+  height: 36px;
+  background-color: var(--card-bg);
+  border: none;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.search-placeholder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 16px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.chats-screen .categories-panel {
+  top: var(--chats-capsule-top);
+  z-index: 24;
+  will-change: transform;
+}
+
+.scroll-capsule {
+  width: 100%;
+  height: 36px;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-soft);
+  border-radius: 20px;
+  padding: 3px 4px;
+  display: flex;
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+.scroll-capsule::-webkit-scrollbar {
+  display: none;
+}
+
+.scroll-capsule .active-bg {
+  top: 3px;
+  bottom: 3px;
+}
+
+.chats-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  z-index: 5;
+  overflow-y: auto;
+  overflow-x: hidden;
+  width: 100%;
+  padding: 148px var(--side-inset) 16px var(--side-inset);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.chats-content::-webkit-scrollbar {
+  display: none;
+}
+
+.tg-chat-item {
+  display: flex;
+  padding: 10px 16px;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.tg-chat-item:active {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.tg-chat-item + .tg-chat-item {
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.avatar-wrapper {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
+}
+
+.avatar-bg {
+  width: 100%;
+  height: 100%;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.avatar-bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar-badge {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 28px;
+  height: 28px;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-soft);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  box-shadow:
+    0 0 0 2px #1C1C1E,
+    0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.avatar-badge svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+  fill: #ffffff;
+}
+
+.tg-chat-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tg-chat-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.tg-chat-name {
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.verified {
+  width: 14px;
+  height: 14px;
+  background-color: var(--accent-blue);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.tg-chat-time {
+  color: var(--text-secondary);
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.tg-chat-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.tg-chat-msg {
+  color: var(--text-muted);
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tg-chat-msg.pinned {
+  color: var(--text-primary);
+}
+
+.pin-icon {
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  display: block;
+  margin-left: 2px;
+}
+
+.unread-badge {
+  background-color: var(--active-bg);
+  color: var(--text-primary);
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+</style>
+</head>
+<body>
+
+<svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <symbol id="i-ton" viewBox="0 0 100 100">
+    <path fill="#30A1F5" d="M66.523 11.333H33.477c-4.401 0-6.601 0-8.592.616a13.8 13.8 0 0 0-4.808 2.625c-1.594 1.341-2.784 3.192-5.164 6.894L4.408 37.81c-1.572 2.446-2.358 3.67-2.572 4.956a6.3 6.3 0 0 0 .362 3.37c.482 1.212 1.51 2.24 3.567 4.296l39.033 39.034c1.821 1.82 2.731 2.731 3.781 3.072a4.6 4.6 0 0 0 2.842 0c1.05-.34 1.96-1.251 3.78-3.072l39.035-39.034c2.056-2.056 3.084-3.084 3.566-4.296a6.3 6.3 0 0 0 .362-3.37c-.214-1.287-1-2.51-2.572-4.956L85.087 21.47c-2.38-3.703-3.57-5.554-5.164-6.895a13.8 13.8 0 0 0-4.808-2.625c-1.99-.616-4.191-.616-8.592-.616z"/>
+    <path fill="#ffffff" d="M60.268 24.224c.537-1.45 2.59-1.45 3.126 0l3.71 10.027a2.2 2.2 0 0 0 1.3 1.3l10.027 3.71c1.451.537 1.451 2.59 0 3.126l-10.027 3.71a2.2 2.2 0 0 0-1.3 1.3l-3.71 10.027c-.537 1.451-2.59 1.451-3.126 0l-3.71-10.027a2.2 2.2 0 0 0-1.3-1.3l-10.027-3.71c-1.451-.537-1.451-2.589 0-3.126l10.027-3.71a2.2 2.2 0 0 0 1.3-1.3z"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24">
+    <polyline points="20 6 9 17 4 12"/>
+  </symbol>
+</svg>
+
+<div class="chat-container">
+
+  <!-- CART SCREEN -->
+  <div class="screen active cart-screen" id="cartScreen">
+    <div class="top-fade-overlay"></div>
+
+    <div class="capsule-wrapper" id="cartCapsuleWrapper">
+      <div class="stack-capsule" id="cartStackCapsule">
+        <div class="stack-capsule-inner">
+          <div class="tabs-row" id="cartTabsRow">
+            <div class="active-bg" id="cartActiveBg"></div>
+            <div class="tab-item active" data-category="active" onclick="setCartCategory(this)">Active</div>
+            <div class="tab-item" data-category="inactive" onclick="setCartCategory(this)">Inactive</div>
+          </div>
+          <div class="player-panel flex-mode" id="cartPlayerPanel">
+            <div class="action-capsule" id="cartGlobalCapsule" onclick="cartToggleAll()">
+              <div class="action-left">
+                <div class="check-circle" id="cartGlobalCheck">
+                  <svg viewBox="0 0 24 24"><use href="#i-check"/></svg>
+                </div>
+                <span id="cartActionText">Снять выделение</span>
+                <span class="count-badge" id="cartSelectedCount">· 8</span>
+              </div>
+            </div>
+            <div class="action-capsule" id="cartDeleteCapsule">
+              <div class="action-right">
+                <span>Удалить</span>
+                <span class="count-badge" id="cartDeleteCount">· 8</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="items-list" id="itemsList">
+      <div class="item-card selected" data-price="8.5" onmousedown="cartCardPress(this, event)" onclick="cartCardClick(this, event)">
+        <div class="item-image"></div>
+        <div class="item-info">
+          <div class="item-title">Happy Brownie</div>
+          <div class="item-id">#191967</div>
+          <div class="price-row">
+            <div class="item-price">
+              <svg class="price-icon" viewBox="0 0 100 100"><use href="#i-ton"/></svg>
+              <span class="price-value">8.5</span>
+            </div>
+            <div class="quantity-control" onclick="event.stopPropagation();">
+              <button class="qty-btn" onclick="cartChangeQty(this, -1)">−</button>
+              <div class="qty-value"><span class="qty-digit">1</span></div>
+              <button class="qty-btn" onclick="cartChangeQty(this, 1)">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="check-circle item-checkbox" onmousedown="cartCheckPress(this, event)" onclick="cartCheckClick(this, event)">
+          <svg viewBox="0 0 24 24"><use href="#i-check"/></svg>
+        </div>
+      </div>
+
+      <div class="item-card selected" data-price="5.79" onmousedown="cartCardPress(this, event)" onclick="cartCardClick(this, event)">
+        <div class="item-image"></div>
+        <div class="item-info">
+          <div class="item-title">Chill Flame</div>
+          <div class="item-id">#238391</div>
+          <div class="price-row">
+            <div class="item-price">
+              <svg class="price-icon" viewBox="0 0 100 100"><use href="#i-ton"/></svg>
+              <span class="price-value">5.79</span>
+            </div>
+            <div class="quantity-control" onclick="event.stopPropagation();">
+              <button class="qty-btn" onclick="cartChangeQty(this, -1)">−</button>
+              <div class="qty-value"><span class="qty-digit">1</span></div>
+              <button class="qty-btn" onclick="cartChangeQty(this, 1)">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="check-circle item-checkbox" onmousedown="cartCheckPress(this, event)" onclick="cartCheckClick(this, event)">
+          <svg viewBox="0 0 24 24"><use href="#i-check"/></svg>
+        </div>
+      </div>
+
+      <div class="item-card selected" data-price="8.99" onmousedown="cartCardPress(this, event)" onclick="cartCardClick(this, event)">
+        <div class="item-image"></div>
+        <div class="item-info">
+          <div class="item-title">Snoop Dogg</div>
+          <div class="item-id">#57709</div>
+          <div class="price-row">
+            <div class="item-price">
+              <svg class="price-icon" viewBox="0 0 100 100"><use href="#i-ton"/></svg>
+              <span class="price-value">8.99</span>
+            </div>
+            <div class="quantity-control" onclick="event.stopPropagation();">
+              <button class="qty-btn" onclick="cartChangeQty(this, -1)">−</button>
+              <div class="qty-value"><span class="qty-digit">1</span></div>
+              <button class="qty-btn" onclick="cartChangeQty(this, 1)">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="check-circle item-checkbox" onmousedown="cartCheckPress(this, event)" onclick="cartCheckClick(this, event)">
+          <svg viewBox="0 0 24 24"><use href="#i-check"/></svg>
+        </div>
+      </div>
+
+      <div class="item-card selected" data-price="9.02" onmousedown="cartCardPress(this, event)" onclick="cartCardClick(this, event)">
+        <div class="item-image"></div>
+        <div class="item-info">
+          <div class="item-title">Chill Flame</div>
+          <div class="item-id">#129698</div>
+          <div class="price-row">
+            <div class="item-price">
+              <svg class="price-icon" viewBox="0 0 100 100"><use href="#i-ton"/></svg>
+              <span class="price-value">9.02</span>
+            </div>
+            <div class="quantity-control" onclick="event.stopPropagation();">
+              <button class="qty-btn" onclick="cartChangeQty(this, -1)">−</button>
+              <div class="qty-value"><span class="qty-digit">1</span></div>
+              <button class="qty-btn" onclick="cartChangeQty(this, 1)">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="check-circle item-checkbox" onmousedown="cartCheckPress(this, event)" onclick="cartCheckClick(this, event)">
+          <svg viewBox="0 0 24 24"><use href="#i-check"/></svg>
+        </div>
+      </div>
+
+      <div class="item-card selected" data-price="12.4" onmousedown="cartCardPress(this, event)" onclick="cartCardClick(this, event)">
+        <div class="item-image"></div>
+        <div class="item-info">
+          <div class="item-title">Golden Haze</div>
+          <div class="item-id">#304521</div>
+          <div class="price-row">
+            <div class="item-price">
+              <svg class="price-icon" viewBox="0 0 100 100"><use href="#i-ton"/></svg>
+              <span class="price-value">12.4</span>
+            </div>
+            <div class="quantity-control" onclick="event.stopPropagation();">
+              <button class="qty-btn" onclick="cartChangeQty(this, -1)">−</button>
+              <div class="qty-value"><span class="qty-digit">1</span></div>
+              <button class="qty-btn" onclick="cartChangeQty(this, 1)">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="check-circle item-checkbox" onmousedown="cartCheckPress(this, event)" onclick="cartCheckClick(this, event)">
+          <svg viewBox="0 0 24 24"><use href="#i-check"/></svg>
+        </div>
+      </div>
+
+      <div class="item-card selected" data-price="3.25" onmousedown="cartCardPress(this, event)" onclick="cartCardClick(this, event)">
+        <div class="item-image"></div>
+        <div class="item-info">
+          <div class="item-title">Purple Dream</div>
+          <div class="item-id">#812034</div>
+          <div class="price-row">
+            <div class="item-price">
+              <svg class="price-icon" viewBox="0 0 100 100"><use href="#i-ton"/></svg>
+              <span class="price-value">3.25</span>
+            </div>
+            <div class="quantity-control" onclick="event.stopPropagation();">
+              <button class="qty-btn" onclick="cartChangeQty(this, -1)">−</button>
+              <div class="qty-value"><span class="qty-digit">1</span></div>
+              <button class="qty-btn" onclick="cartChangeQty(this, 1)">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="check-circle item-checkbox" onmousedown="cartCheckPress(this, event)" onclick="cartCheckClick(this, event)">
+          <svg viewBox="0 0 24 24"><use href="#i-check"/></svg>
+        </div>
+      </div>
+
+      <div class="item-card selected" data-price="7.8" onmousedown="cartCardPress(this, event)" onclick="cartCardClick(this, event)">
+        <div class="item-image"></div>
+        <div class="item-info">
+          <div class="item-title">Midnight OG</div>
+          <div class="item-id">#669012</div>
+          <div class="price-row">
+            <div class="item-price">
+              <svg class="price-icon" viewBox="0 0 100 100"><use href="#i-ton"/></svg>
+              <span class="price-value">7.8</span>
+            </div>
+            <div class="quantity-control" onclick="event.stopPropagation();">
+              <button class="qty-btn" onclick="cartChangeQty(this, -1)">−</button>
+              <div class="qty-value"><span class="qty-digit">1</span></div>
+              <button class="qty-btn" onclick="cartChangeQty(this, 1)">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="check-circle item-checkbox" onmousedown="cartCheckPress(this, event)" onclick="cartCheckClick(this, event)">
+          <svg viewBox="0 0 24 24"><use href="#i-check"/></svg>
+        </div>
+      </div>
+
+      <div class="item-card selected" data-price="15.99" onmousedown="cartCardPress(this, event)" onclick="cartCardClick(this, event)">
+        <div class="item-image"></div>
+        <div class="item-info">
+          <div class="item-title">Cosmic Candy</div>
+          <div class="item-id">#450087</div>
+          <div class="price-row">
+            <div class="item-price">
+              <svg class="price-icon" viewBox="0 0 100 100"><use href="#i-ton"/></svg>
+              <span class="price-value">15.99</span>
+            </div>
+            <div class="quantity-control" onclick="event.stopPropagation();">
+              <button class="qty-btn" onclick="cartChangeQty(this, -1)">−</button>
+              <div class="qty-value"><span class="qty-digit">1</span></div>
+              <button class="qty-btn" onclick="cartChangeQty(this, 1)">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="check-circle item-checkbox" onmousedown="cartCheckPress(this, event)" onclick="cartCheckClick(this, event)">
+          <svg viewBox="0 0 24 24"><use href="#i-check"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHATS SCREEN -->
+  <div class="screen chats-screen" id="chatsScreen">
+    <div class="top-fade-overlay"></div>
+
+    <div class="floating-panel search-panel visible" id="chatsSearchPanel">
+      <div class="search-wrapper">
+        <div class="search-placeholder">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <span>Поиск</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="floating-panel categories-panel visible" id="chatsCategoriesPanel">
+      <div class="scroll-capsule" id="chatsScrollCapsule">
+        <div class="active-bg" id="chatsActiveBg"></div>
+        <div class="tab-item active" onclick="setChatsCategory(this)">Все</div>
+        <div class="tab-item" onclick="setChatsCategory(this)">My Chats</div>
+        <div class="tab-item" onclick="setChatsCategory(this)">TON Devs</div>
+        <div class="tab-item" onclick="setChatsCategory(this)">BotsCreators</div>
+      </div>
+    </div>
+
+    <div class="chats-content" id="chatsContentArea">
+      <div class="tg-chat-item">
+        <div class="avatar-wrapper">
+          <div class="avatar-bg"></div>
+          <div class="avatar-badge">
+            <svg viewBox="0 0 24 24"><path d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>
+          </div>
+        </div>
+        <div class="tg-chat-content">
+          <div class="tg-chat-top">
+            <div class="tg-chat-name">merchantname</div>
+            <div class="tg-chat-time">03.10</div>
+          </div>
+          <div class="tg-chat-bottom">
+            <div class="tg-chat-msg">the text of the last message</div>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="pin-icon"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.6716 6.8536L8.0126 14.5125C7.3292 15.1959 7.3292 16.304 8.0126 16.9874C8.696 17.6708 9.8041 17.6708 10.4875 16.9874L18.5 8.9749C19.8668 7.608 19.8668 5.392 18.5 4.0251C17.1332 2.6583 14.9171 2.6583 13.5503 4.0251L5.5377 12.0377C3.4875 14.0879 3.4874 17.4119 5.5377 19.4623C7.5881 21.5126 10.9121 21.5125 12.9623 19.4623L20 12.4246"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="tg-chat-item">
+        <div class="avatar-wrapper">
+          <div class="avatar-bg"></div>
+          <div class="avatar-badge">
+            <svg viewBox="0 0 24 24"><path d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>
+          </div>
+        </div>
+        <div class="tg-chat-content">
+          <div class="tg-chat-top">
+            <div class="tg-chat-name">customername</div>
+            <div class="tg-chat-time">05.10</div>
+          </div>
+          <div class="tg-chat-bottom">
+            <div class="tg-chat-msg">the text of the last message</div>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="pin-icon"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.6716 6.8536L8.0126 14.5125C7.3292 15.1959 7.3292 16.304 8.0126 16.9874C8.696 17.6708 9.8041 17.6708 10.4875 16.9874L18.5 8.9749C19.8668 7.608 19.8668 5.392 18.5 4.0251C17.1332 2.6583 14.9171 2.6583 13.5503 4.0251L5.5377 12.0377C3.4875 14.0879 3.4874 17.4119 5.5377 19.4623C7.5881 21.5126 10.9121 21.5125 12.9623 19.4623L20 12.4246"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="tg-chat-item">
+        <div class="avatar-wrapper">
+          <div class="avatar-bg"></div>
+          <div class="avatar-badge">
+            <svg viewBox="0 0 24 24"><path d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>
+          </div>
+        </div>
+        <div class="tg-chat-content">
+          <div class="tg-chat-top">
+            <div class="tg-chat-name">merchantname</div>
+            <div class="tg-chat-time">29.09</div>
+          </div>
+          <div class="tg-chat-bottom">
+            <div class="tg-chat-msg">the text of the last message</div>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="pin-icon"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.6716 6.8536L8.0126 14.5125C7.3292 15.1959 7.3292 16.304 8.0126 16.9874C8.696 17.6708 9.8041 17.6708 10.4875 16.9874L18.5 8.9749C19.8668 7.608 19.8668 5.392 18.5 4.0251C17.1332 2.6583 14.9171 2.6583 13.5503 4.0251L5.5377 12.0377C3.4875 14.0879 3.4874 17.4119 5.5377 19.4623C7.5881 21.5126 10.9121 21.5125 12.9623 19.4623L20 12.4246"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="tg-chat-item">
+        <div class="avatar-wrapper">
+          <div class="avatar-bg"></div>
+          <div class="avatar-badge">
+            <svg viewBox="0 0 24 24"><path d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>
+          </div>
+        </div>
+        <div class="tg-chat-content">
+          <div class="tg-chat-top">
+            <div class="tg-chat-name">customername <span class="verified">✓</span></div>
+            <div class="tg-chat-time">11:02</div>
+          </div>
+          <div class="tg-chat-bottom">
+            <div class="tg-chat-msg">the text of the last message</div>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="pin-icon"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.6716 6.8536L8.0126 14.5125C7.3292 15.1959 7.3292 16.304 8.0126 16.9874C8.696 17.6708 9.8041 17.6708 10.4875 16.9874L18.5 8.9749C19.8668 7.608 19.8668 5.392 18.5 4.0251C17.1332 2.6583 14.9171 2.6583 13.5503 4.0251L5.5377 12.0377C3.4875 14.0879 3.4874 17.4119 5.5377 19.4623C7.5881 21.5126 10.9121 21.5125 12.9623 19.4623L20 12.4246"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="tg-chat-item">
+        <div class="avatar-wrapper">
+          <div class="avatar-bg"></div>
+          <div class="avatar-badge">
+            <svg viewBox="0 0 24 24"><path d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>
+          </div>
+        </div>
+        <div class="tg-chat-content">
+          <div class="tg-chat-top">
+            <div class="tg-chat-name">merchantname <span class="verified">✓</span></div>
+            <div class="tg-chat-time">ПТ</div>
+          </div>
+          <div class="tg-chat-bottom">
+            <div class="tg-chat-msg">the text of the last message</div>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="pin-icon"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.6716 6.8536L8.0126 14.5125C7.3292 15.1959 7.3292 16.304 8.0126 16.9874C8.696 17.6708 9.8041 17.6708 10.4875 16.9874L18.5 8.9749C19.8668 7.608 19.8668 5.392 18.5 4.0251C17.1332 2.6583 14.9171 2.6583 13.5503 4.0251L5.5377 12.0377C3.4875 14.0879 3.4874 17.4119 5.5377 19.4623C7.5881 21.5126 10.9121 21.5125 12.9623 19.4623L20 12.4246"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="tg-chat-item">
+        <div class="avatar-wrapper"><div class="avatar-bg"></div><div class="avatar-badge"><svg viewBox="0 0 24 24"><path d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg></div></div>
+        <div class="tg-chat-content"><div class="tg-chat-top"><div class="tg-chat-name">test_chat_6</div><div class="tg-chat-time">12:00</div></div><div class="tg-chat-bottom"><div class="tg-chat-msg">message six</div></div></div>
+      </div>
+      <div class="tg-chat-item">
+        <div class="avatar-wrapper"><div class="avatar-bg"></div><div class="avatar-badge"><svg viewBox="0 0 24 24"><path d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg></div></div>
+        <div class="tg-chat-content"><div class="tg-chat-top"><div class="tg-chat-name">test_chat_7</div><div class="tg-chat-time">12:30</div></div><div class="tg-chat-bottom"><div class="tg-chat-msg">message seven</div></div></div>
+      </div>
+      <div class="tg-chat-item">
+        <div class="avatar-wrapper"><div class="avatar-bg"></div><div class="avatar-badge"><svg viewBox="0 0 24 24"><path d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg></div></div>
+        <div class="tg-chat-content"><div class="tg-chat-top"><div class="tg-chat-name">test_chat_8</div><div class="tg-chat-time">13:00</div></div><div class="tg-chat-bottom"><div class="tg-chat-msg">message eight</div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- COMMAND PANEL + NAV BAR + PROFILE -->
+  <div class="nav-command-clipper" id="navCommandClipper">
+    <div class="nav-command-panel" id="navCommandPanel">
+      <div class="nav-command-list" id="navCommandList"></div>
+    </div>
+  </div>
+
+  <div class="nav-bar" id="navBar">
+    <div class="nav-highlight" id="navHighlight"></div>
+
+    <div class="nav-item-new" data-tab="home">
+      <div class="avatar-container">
+        <div class="avatar-icon" style="background-image: url('https://picsum.photos/50/50?random=1');"></div>
+        <div class="black-dot"></div>
+      </div>
+      <span>Home</span>
+    </div>
+
+    <div class="nav-item-new" data-tab="faves">
+      <div class="avatar-container">
+        <div class="avatar-icon" style="background-image: url('https://picsum.photos/50/50?random=2');"></div>
+        <div class="black-dot"></div>
+      </div>
+      <span>Faves</span>
+    </div>
+
+    <div class="nav-item-new active" data-tab="cart">
+      <div class="avatar-container">
+        <div class="avatar-icon" style="background-image: url('https://picsum.photos/50/50?random=4');"></div>
+        <div class="black-dot"></div>
+      </div>
+      <span>Cart</span>
+    </div>
+
+    <div class="nav-item-new" data-tab="chats">
+      <div class="avatar-container">
+        <div class="avatar-icon" style="background-image: url('https://picsum.photos/50/50?random=5');"></div>
+        <div class="black-dot"></div>
+      </div>
+      <span>Chats</span>
+    </div>
+  </div>
+
+  <button class="profile-button" id="profileButton" onclick="toggleProfile()">
+    <div class="major-coin-button">
+      <span class="major-coin-symbol">I</span>
+    </div>
+  </button>
+
+</div>
+
+<script>
+(function () {
+  async function initTelegramApp() {
+    if (window.Telegram && window.Telegram.WebApp) {
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
+      if (window.Telegram.WebApp.requestFullscreen) {
+        try { await window.Telegram.WebApp.requestFullscreen(); } catch (e) {}
+      }
+    }
+  }
+  window.addEventListener('DOMContentLoaded', initTelegramApp);
+
+  /* ================= CART ================= */
+  const itemsList = document.getElementById('itemsList');
+  const cartTabsRow = document.getElementById('cartTabsRow');
+  const cartActiveBg = document.getElementById('cartActiveBg');
+  const cartGlobalCheck = document.getElementById('cartGlobalCheck');
+  const cartActionText = document.getElementById('cartActionText');
+  const cartSelectedCount = document.getElementById('cartSelectedCount');
+  const cartDeleteCapsule = document.getElementById('cartDeleteCapsule');
+  const cartDeleteCount = document.getElementById('cartDeleteCount');
+  const cartTabs = cartTabsRow.querySelectorAll('.tab-item');
+
+  function getCartItems() {
+    return Array.from(itemsList.querySelectorAll('.item-card'));
+  }
+
+  function getSelectedItems() {
+    return getCartItems().filter(card => card.classList.contains('selected'));
+  }
+
+  function computeTotal() {
+    let sum = 0;
+    let count = 0;
+    getSelectedItems().forEach(card => {
+      const price = parseFloat(card.dataset.price);
+      const qty = parseInt(card.querySelector('.qty-digit').textContent, 10);
+      sum += price * qty;
+      count += qty;
+    });
+    return { sum: Math.round(sum * 100) / 100, count };
+  }
+
+  function updateCartUI() {
+    const selected = getSelectedItems();
+    const totalItems = getCartItems().length;
+    const selectedCount = selected.length;
+    const allSelected = totalItems > 0 && selectedCount === totalItems;
+    const noneSelected = selectedCount === 0;
+
+    cartGlobalCheck.classList.toggle('selected', allSelected);
+    cartActionText.textContent = allSelected ? 'Снять выделение' : 'Выделить все';
+    cartSelectedCount.textContent = '· ' + selectedCount;
+
+    cartDeleteCount.textContent = '· ' + selectedCount;
+    cartDeleteCapsule.style.opacity = noneSelected ? '0.5' : '1';
+    cartDeleteCapsule.style.pointerEvents = noneSelected ? 'none' : 'auto';
+
+    const { sum, count } = computeTotal();
+    const panelPaySubtitle = document.querySelector('#navCommandList .pay-button-subtitle');
+    if (panelPaySubtitle) {
+      panelPaySubtitle.textContent = `${sum.toFixed(2)} GRAM · ${count} ${count === 1 ? 'подарок' : 'подарка'}`;
+    }
+
+    const activeNavTab = document.querySelector('.nav-item-new.active');
+    if (activeNavTab && activeNavTab.dataset.tab === 'cart') {
+      if (noneSelected) hideCommandPanel();
+      else showCommandPanel();
+    }
+  }
+
+  function setCardSelected(card, selected) {
+    card.classList.toggle('selected', selected);
+  }
+
+  function cartToggleAll() {
+    const items = getCartItems();
+    const allSelected = items.every(card => card.classList.contains('selected'));
+    items.forEach(card => setCardSelected(card, !allSelected));
+    updateCartUI();
+
+    const activeNavTab = document.querySelector('.nav-item-new.active');
+    if (activeNavTab && activeNavTab.dataset.tab === 'cart') {
+      if (!allSelected) showCommandPanel();
+      else hideCommandPanel();
+    }
+  }
+
+  function cartChangeQty(btn, delta) {
+    const card = btn.closest('.item-card');
+    const qtyDigit = card.querySelector('.qty-digit');
+    let current = parseInt(qtyDigit.textContent, 10);
+    let next = current + delta;
+    if (next < 1) next = 1;
+    if (next > 99) next = 99;
+    if (next === current) return;
+    qtyDigit.textContent = next;
+    updateCartUI();
+  }
+
+  function cartCardPress(card, event) {
+    if (event) event.stopPropagation();
+    card.classList.add('pressed');
+  }
+
+  function cartCardClick(card, event) {
+    if (event) event.stopPropagation();
+    card.classList.remove('pressed');
+    const newState = !card.classList.contains('selected');
+    setCardSelected(card, newState);
+    updateCartUI();
+  }
+
+  function cartCheckPress(checkEl, event) {
+    if (event) event.stopPropagation();
+    checkEl.classList.add('pressed');
+  }
+
+  function cartCheckClick(checkEl, event) {
+    if (event) event.stopPropagation();
+    checkEl.classList.remove('pressed');
+    const card = checkEl.closest('.item-card');
+    if (card) {
+      const newState = !card.classList.contains('selected');
+      setCardSelected(card, newState);
+      updateCartUI();
+    } else {
+      checkEl.classList.toggle('selected');
+    }
+  }
+
+  function setCartCategory(el) {
+    cartTabs.forEach(tab => tab.classList.remove('active'));
+    el.classList.add('active');
+    requestAnimationFrame(updateCartActiveBg);
+  }
+
+  function updateCartActiveBg() {
+    const activeTab = cartTabsRow.querySelector('.tab-item.active');
+    if (!activeTab) return;
+    const rowRect = cartTabsRow.getBoundingClientRect();
+    const tabRect = activeTab.getBoundingClientRect();
+    const left = tabRect.left - rowRect.left + cartTabsRow.scrollLeft;
+    cartActiveBg.style.left = left + 'px';
+    cartActiveBg.style.width = tabRect.width + 'px';
+  }
+
+  /* ================= NAV ================= */
+  const navBar = document.getElementById('navBar');
+  const navHighlight = document.getElementById('navHighlight');
+  const profileButton = document.getElementById('profileButton');
+  const items = Array.from(navBar.querySelectorAll('.nav-item-new'));
+  let activeIndex = items.findIndex(i => i.classList.contains('active'));
+  if (activeIndex < 0) activeIndex = 0;
+
+  const navCommandClipper = document.getElementById('navCommandClipper');
+  const navCommandList = document.getElementById('navCommandList');
+
+  const LONG_PRESS_MS = 300;
+  const MOVE_TOLERANCE = 8;
+
+  let pressTimer = null;
+  let pressStartX = 0;
+  let pressStartY = 0;
+  let longPressFired = false;
+  let currentPressedItem = null;
+
+  let isProfileActive = false;
+
+  /* ================= SCREENS ================= */
+  const cartScreenEl = document.getElementById('cartScreen');
+  const chatsScreenEl = document.getElementById('chatsScreen');
+
+  function switchScreen(tab) {
+    const isChats = tab === 'chats';
+    cartScreenEl.classList.toggle('active', !isChats);
+    chatsScreenEl.classList.toggle('active', isChats);
+    if (isChats) requestAnimationFrame(initChatsSlider);
+  }
+
+  /* ================= COMMAND PANEL ================= */
+  function renderCommands() {
+    navCommandList.innerHTML = '';
+    const item = document.createElement('div');
+    item.className = 'nav-command-item';
+    item.innerHTML = `
+      <button class="pay-button" type="button">
+        <span class="pay-button-title">Оплатите с помощью GRAM</span>
+        <span class="pay-button-subtitle">32.3 GRAM · 4 подарка</span>
+      </button>
+    `;
+    item.querySelector('.pay-button').addEventListener('click', (e) => {
+      e.stopPropagation();
+      console.log('Оплата GRAM: 32.3 GRAM · 4 подарка');
+      hideCommandPanel();
+    });
+    navCommandList.appendChild(item);
+  }
+
+  function showCommandPanel() { navCommandClipper.classList.add('visible'); }
+  function hideCommandPanel() { navCommandClipper.classList.remove('visible'); }
+
+  function hideNavHighlight() {
+    navHighlight.style.transition = 'opacity 0.2s ease';
+    navHighlight.style.opacity = '0';
+  }
+
+  function showNavHighlight(item, instant = false) {
+    if (!item) return;
+    const barRect = navBar.getBoundingClientRect();
+    const itemRect = item.getBoundingClientRect();
+    const cs = getComputedStyle(navBar);
+    const borderLeft = parseFloat(cs.borderLeftWidth) || 0;
+    const borderTop = parseFloat(cs.borderTopWidth) || 0;
+    const left = itemRect.left - (barRect.left + borderLeft);
+    const top = itemRect.top - (barRect.top + borderTop);
+    const width = itemRect.width;
+    const height = itemRect.height;
+
+    if (instant) {
+      navHighlight.style.transition = 'none';
+      navHighlight.style.left = left + 'px';
+      navHighlight.style.top = top + 'px';
+      navHighlight.style.width = width + 'px';
+      navHighlight.style.height = height + 'px';
+      void navHighlight.offsetWidth;
+      navHighlight.style.transition = 'opacity 0.2s ease';
+      navHighlight.style.opacity = '1';
+    } else {
+      navHighlight.style.transition = 'left 0.4s cubic-bezier(0.22, 1, 0.36, 1), top 0.4s cubic-bezier(0.22, 1, 0.36, 1), width 0.4s cubic-bezier(0.22, 1, 0.36, 1), height 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease';
+      navHighlight.style.left = left + 'px';
+      navHighlight.style.top = top + 'px';
+      navHighlight.style.width = width + 'px';
+      navHighlight.style.height = height + 'px';
+      navHighlight.style.opacity = '1';
+    }
+  }
+
+  function activateItem(item, animate = true) {
+    items.forEach(i => i.classList.remove('active'));
+    item.classList.add('active');
+    activeIndex = items.indexOf(item);
+    showNavHighlight(item, !animate);
+  }
+
+  function cancelPress() {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+    if (currentPressedItem) { currentPressedItem.classList.remove('pressing'); currentPressedItem = null; }
+    longPressFired = false;
+  }
+
+  function triggerLongPress(item) {
+    longPressFired = true;
+    activateItem(item);
+    showCommandPanel();
+  }
+
+  function onPressStart(e) {
+    const item = e.target.closest('.nav-item-new');
+    if (!item) return;
+    const clientX = e.clientX ?? e.touches[0].clientX;
+    const clientY = e.clientY ?? e.touches[0].clientY;
+    pressStartX = clientX;
+    pressStartY = clientY;
+    longPressFired = false;
+    cancelPress();
+    currentPressedItem = item;
+    item.classList.add('pressing');
+    pressTimer = setTimeout(() => {
+      if (currentPressedItem === item) triggerLongPress(item);
+    }, LONG_PRESS_MS);
+  }
+
+  function onPressMove(e) {
+    if (!pressTimer) return;
+    const clientX = e.clientX ?? e.touches[0].clientX;
+    const clientY = e.clientY ?? e.touches[0].clientY;
+    const dx = Math.abs(clientX - pressStartX);
+    const dy = Math.abs(clientY - pressStartY);
+    if (dx > MOVE_TOLERANCE || dy > MOVE_TOLERANCE) cancelPress();
+  }
+
+  function onPressEnd(e) {
+    const item = e.target.closest('.nav-item-new');
+    if (longPressFired) { cancelPress(); return; }
+    if (currentPressedItem && currentPressedItem === item) {
+      const tab = item.dataset.tab;
+      if (tab === 'cart') {
+        switchScreen('cart');
+        activateItem(item);
+        if (getSelectedItems().length > 0) showCommandPanel();
+        else hideCommandPanel();
+      } else {
+        switchScreen(tab);
+        activateItem(item);
+        hideCommandPanel();
+      }
+    }
+    cancelPress();
+  }
+
+  items.forEach(item => {
+    item.addEventListener('mousedown', onPressStart);
+    item.addEventListener('mouseup', onPressEnd);
+    item.addEventListener('mouseleave', cancelPress);
+    item.addEventListener('touchstart', onPressStart, { passive: true });
+    item.addEventListener('touchend', onPressEnd);
+    item.addEventListener('touchcancel', cancelPress);
+    item.addEventListener('contextmenu', (e) => e.preventDefault());
+    item.addEventListener('dragstart', (e) => e.preventDefault());
+  });
+
+  document.addEventListener('mousemove', onPressMove);
+  document.addEventListener('touchmove', onPressMove, { passive: true });
+
+  document.addEventListener('click', (e) => {
+    if (
+      !e.target.closest('.nav-bar') &&
+      !e.target.closest('.nav-command-clipper') &&
+      !e.target.closest('.capsule-wrapper')
+    ) hideCommandPanel();
+  });
+
+  navCommandClipper.addEventListener('click', (e) => e.stopPropagation());
+  navBar.addEventListener('click', (e) => e.stopPropagation());
+
+  const capsuleWrapper = document.getElementById('cartCapsuleWrapper');
+  if (capsuleWrapper) {
+    capsuleWrapper.addEventListener('click', (e) => e.stopPropagation());
+  }
+
+  function toggleProfile() {
+    if (isProfileActive) {
+      isProfileActive = false;
+      profileButton.classList.remove('active');
+      const currentActive = items[activeIndex];
+      if (currentActive) {
+        currentActive.classList.add('active');
+        showNavHighlight(currentActive, true);
+      }
+    } else {
+      isProfileActive = true;
+      items.forEach(i => i.classList.remove('active'));
+      hideNavHighlight();
+      profileButton.classList.add('active');
+    }
+  }
+
+  /* ================= CHATS SLIDER ================= */
+  const chatsScrollCapsule = document.getElementById('chatsScrollCapsule');
+  const chatsActiveBg = document.getElementById('chatsActiveBg');
+  const chatsTabs = chatsScrollCapsule.querySelectorAll('.tab-item');
+  const chatsSearchPanel = document.getElementById('chatsSearchPanel');
+  const chatsCategoriesPanel = document.getElementById('chatsCategoriesPanel');
+  const chatsContentArea = document.getElementById('chatsContentArea');
+
+  function moveChatsSlider(activeTab) {
+    const cRect = chatsScrollCapsule.getBoundingClientRect();
+    const tRect = activeTab.getBoundingClientRect();
+    const left = tRect.left - cRect.left + chatsScrollCapsule.scrollLeft;
+    chatsActiveBg.style.left = left + 'px';
+    chatsActiveBg.style.width = tRect.width + 'px';
+  }
+
+  function initChatsSlider() {
+    const active = chatsScrollCapsule.querySelector('.tab-item.active');
+    if (!active) return;
+    chatsActiveBg.style.transition = 'none';
+    moveChatsSlider(active);
+    void chatsActiveBg.offsetWidth;
+    chatsActiveBg.style.transition = '';
+  }
+
+  function setChatsCategory(el) {
+    chatsTabs.forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    moveChatsSlider(el);
+    chatsScrollCapsule.scrollTo({
+      left: (el.offsetLeft + el.offsetWidth / 2) - chatsScrollCapsule.offsetWidth / 2,
+      behavior: 'smooth'
+    });
+  }
+
+  /* ================= CHATS SCROLL EFFECT ================= */
+  const CHATS_RISE_DISTANCE = 46;
+  const CHATS_SCROLL_THRESHOLD = 60;
+
+  function applyChatsProgress(progress) {
+    chatsSearchPanel.style.transform = 'scaleY(' + (1 - progress) + ')';
+    chatsSearchPanel.style.opacity = String(1 - progress);
+    if (chatsCategoriesPanel) {
+      chatsCategoriesPanel.style.transform = 'translateY(' + (-progress * CHATS_RISE_DISTANCE) + 'px)';
+    }
+  }
+
+  let chatsScrollTicking = false;
+  chatsContentArea.addEventListener('scroll', function () {
+    if (chatsScrollTicking) return;
+    chatsScrollTicking = true;
+    requestAnimationFrame(function () {
+      applyChatsProgress(Math.min(chatsContentArea.scrollTop / CHATS_SCROLL_THRESHOLD, 1));
+      chatsScrollTicking = false;
+    });
+  }, { passive: true });
+
+  /* ================= INIT ================= */
+  function init() {
+    const activeTab = cartTabsRow.querySelector('.tab-item.active');
+    if (activeTab) {
+      const rowRect = cartTabsRow.getBoundingClientRect();
+      const tabRect = activeTab.getBoundingClientRect();
+      const left = tabRect.left - rowRect.left;
+      cartActiveBg.style.left = left + 'px';
+      cartActiveBg.style.width = tabRect.width + 'px';
+    }
+    updateCartUI();
+    renderCommands();
+    showNavHighlight(items[activeIndex], false);
+
+    const currentActiveTab = document.querySelector('.nav-item-new.active');
+    if (currentActiveTab && currentActiveTab.dataset.tab === 'cart') {
+      if (getSelectedItems().length === 0) hideCommandPanel();
+    }
+
+    initChatsSlider();
+  }
+
+  window.addEventListener('resize', () => {
+    updateCartActiveBg();
+    if (!isProfileActive) showNavHighlight(items[activeIndex], false);
+    initChatsSlider();
+  });
+
+  document.addEventListener('DOMContentLoaded', init);
+
+  window.cartToggleAll = cartToggleAll;
+  window.cartChangeQty = cartChangeQty;
+  window.cartCardPress = cartCardPress;
+  window.cartCardClick = cartCardClick;
+  window.cartCheckPress = cartCheckPress;
+  window.cartCheckClick = cartCheckClick;
+  window.setCartCategory = setCartCategory;
+  window.setChatsCategory = setChatsCategory;
+  window.toggleProfile = toggleProfile;
+})();
+</script>
+</body>
+</html>
